@@ -1339,6 +1339,40 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         }
         .hero .hero-categories span { color: #ec78a8 !important; }
     </style>
+    <style id="cart-blue-and-ratings">
+        /* ===== زر السلة أزرق ===== */
+        body button[onclick="openCartModal()"] {
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8) !important;
+            border-color: transparent !important;
+            color: #fff !important;
+            box-shadow: 0 6px 14px -6px rgba(29,78,216,.55) !important;
+        }
+        body button[onclick="openCartModal()"]:hover { background: #1d4ed8 !important; }
+        body button[onclick="openCartModal()"] i,
+        body button[onclick="openCartModal()"] > span:not(#cart-badge) { color: #fff !important; }
+        body #cart-badge { background: #fff !important; background-image: none !important; color: #1d4ed8 !important; border: 2px solid #2563eb !important; }
+
+        /* ===== نجوم صغيرة تحت المنتج ===== */
+        #products-grid .pc-rate { height: 14px; flex: 0 0 14px; display: flex; align-items: center; gap: 2px; line-height: 1; }
+        #products-grid .pc-rate i { font-size: 10px; color: #d6d3d1; }
+        #products-grid .pc-rate i.on { color: #f59e0b; }
+
+        /* ===== قسم تقييم المشتريات داخل السلة ===== */
+        .pc-rate-inline i { font-size: 11px; color: #d6d3d1; }
+        .pc-rate-inline i.on { color: #f59e0b; }
+        .rate-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 1rem; padding: .9rem; }
+        .rate-box h4 { font-weight: 800; font-size: .85rem; color: #1e3a8a; display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+        .rate-row { display: flex; align-items: center; gap: .75rem; padding: .55rem 0; border-top: 1px solid #dbeafe; }
+        .rate-row:first-of-type { border-top: 0; }
+        .rate-row img { width: 48px; height: 48px; border-radius: .75rem; object-fit: contain; background: #fff; flex: 0 0 48px; }
+        .rate-row .rate-name { font-weight: 700; font-size: .8rem; color: #292524; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+        .rate-stars { display: flex; gap: .3rem; margin-top: .25rem; direction: ltr; justify-content: flex-end; }
+        .rate-stars button { font-size: 1.5rem; line-height: 1; color: #cbd5e1; background: none; border: 0; padding: .1rem; cursor: pointer; transition: transform .12s ease, color .12s ease; }
+        .rate-stars:hover button { color: #f59e0b; }
+        .rate-stars button:hover ~ button { color: #cbd5e1; }
+        .rate-stars button:active { transform: scale(.9); }
+        #details-rate-stars button { font-size: 2.2rem; }
+    </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#f8faff]">
     <svg class="pk-defs" aria-hidden="true" focusable="false"><defs>
@@ -1666,6 +1700,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 <div class="rounded-2xl bg-white border border-blue-100 p-3 flex flex-col items-center justify-center gap-3 min-h-[230px]">
                     <img id="product-details-image" src="" alt="صورة المنتج" class="w-full max-h-[360px] object-contain rounded-xl" onerror="imgErr(this,'prod')">
                     <div id="product-details-thumbs" class="pd-thumbs hidden"></div>
+                    <div id="product-details-rate" class="w-full text-center pt-3 border-t border-stone-100"></div>
                 </div>
                 <div class="flex flex-col gap-3">
                     <div class="flex flex-wrap gap-2">
@@ -1806,6 +1841,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 <button onclick="switchAdminTab('categories')" id="tab-btn-categories" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center transition-colors bg-white text-stone-600 border border-stone-200 hover:bg-stone-100">إدارة التصنيفات</button>
                 <button onclick="switchAdminTab('discount')" id="tab-btn-discount" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center transition-colors bg-white text-stone-600 border border-stone-200 hover:bg-stone-100">إدارة الخصومات</button>
                 <button onclick="switchAdminTab('settings')" id="tab-btn-settings" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center transition-colors bg-white text-stone-600 border border-stone-200 hover:bg-stone-100">إعدادات المتجر</button>
+                <button type="button" onclick="resetAllRatings()" class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm text-center transition-colors bg-white text-red-600 border border-red-200 hover:bg-red-50"><i class="fa-solid fa-star-half-stroke"></i> تصفير كل التقييمات</button>
             </div>
  
             <div class="p-6 overflow-y-auto flex-grow bg-stone-50/50">
@@ -2304,7 +2340,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
  
         function syncScrollLock() {
             const open = ['cart-modal', 'product-details-modal', 'admin-login-modal', 'admin-dashboard-modal', 'custom-alert-modal']
-                .some((id) => !$(id).classList.contains('hidden'));
+                .some((id) => !$(id) ? false : !$(id).classList.contains('hidden'));
             document.body.classList.toggle('no-scroll', open);
         }
  
@@ -2415,6 +2451,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     </div>
                     <div class="pc-info">
                         <h3 class="pc-title" title="${esc(p.name)}">${esc(p.name)}</h3>
+                        <div class="pc-rate"${productRating(p) ? ` title="تقييم الزبائن: ${productRating(p)} من 3"` : ''}>${productRating(p) ? starsHtml(productRating(p)) : ''}</div>
                         <p class="pc-desc" title="${esc(p.description)}">${esc(p.description)}</p>
                     </div>
                     <div class="pc-foot">
@@ -2691,6 +2728,23 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         });
  
         /* ================= تفاصيل المنتج ================= */
+        // تقييم المنتج داخل نافذة التفاصيل (تحت الصورة الكبيرة)
+        function renderDetailRating(p) {
+            const box = $('product-details-rate');
+            if (!box || !p) return;
+            const mine = rateDone[p.id];
+            const avg = productRating(p);
+            const cnt = Number(p.ratingCount) || 0;
+            const avgLine = avg ? `<div class="flex items-center justify-center gap-1 text-[11px] text-stone-500 mb-2"><span class="pc-rate-inline">${starsHtml(avg)}</span><span>(${cnt})</span></div>` : '';
+            if (mine) {
+                box.innerHTML = `${avgLine}<div class="text-xs font-bold text-emerald-700">شكراً لتقييمك</div>
+                    <div class="rate-stars rate-done" style="justify-content:center">${[1, 2, 3].map((n) => `<span style="font-size:1.6rem;color:${n <= mine ? '#f59e0b' : '#cbd5e1'}"><i class="fa-solid fa-star"></i></span>`).join('')}</div>`;
+            } else {
+                box.innerHTML = `${avgLine}<div class="text-xs font-bold text-stone-700">قيّم هذا المنتج</div>
+                    <div id="details-rate-stars" class="rate-stars" data-rate-id="${esc(p.id)}" style="justify-content:center">${[1, 2, 3].map((n) => `<button type="button" data-n="${n}" aria-label="${n} من 3 نجوم"><i class="fa-solid fa-star"></i></button>`).join('')}</div>`;
+            }
+        }
+
         function openProductDetails(id) {
             const product = products.find((item) => item.id === id);
             if (!product) return;
@@ -2775,6 +2829,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 closeProductDetails();
             };
 
+            renderDetailRating(product);
             $('product-details-modal').classList.remove('hidden');
             syncScrollLock();
         }
@@ -2783,6 +2838,73 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             $('product-details-modal').classList.add('hidden');
             syncScrollLock();
         }
+
+        /* ================= تقييم المنتجات (3 نجوم) ================= */
+        const RATE_DONE_KEY = 'store_rate_done_v1';
+        function readLocal(k, def) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+        function writeLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* تبقى في الجلسة الحالية */ } }
+        let rateDone = readLocal(RATE_DONE_KEY, {});         // منتجات قيّمها الزبون (id -> عدد النجوم)
+
+        function starsHtml(n) { return [1, 2, 3].map((i) => `<i class="fa-solid fa-star${i <= n ? ' on' : ''}"></i>`).join(''); }
+        function productRating(p) {
+            const c = Number(p && p.ratingCount) || 0;
+            if (!c) return 0;
+            return Math.min(3, Math.max(1, Math.round((Number(p.ratingSum) || 0) / c)));
+        }
+        // تصفير تقييمات كل المنتجات (من لوحة التحكم)، ويمسح تقييمات هذا الجهاز المحفوظة
+        async function resetAllRatings() {
+            if (!confirm('هل تريد تصفير تقييمات كل المنتجات؟ لا يمكن التراجع عن هذا الإجراء.')) return;
+            const rated = products.filter((p) => (Number(p.ratingCount) || 0) > 0 || (Number(p.ratingSum) || 0) > 0);
+            let failed = 0;
+            if (!isOfflineMode && db) {
+                await Promise.all(rated.map((p) =>
+                    fb.updateDoc(fb.doc(db, 'products', p.id), { ratingSum: 0, ratingCount: 0 }).catch((err) => { failed++; console.error('Rating reset failed for', p.id, err); })
+                ));
+            }
+            products.forEach((p) => { p.ratingSum = 0; p.ratingCount = 0; });
+            rateDone = {};
+            writeLocal(RATE_DONE_KEY, rateDone);
+            if (isOfflineMode || !db) persist('products', products);
+            renderProducts();
+            showToast(failed ? `تعذّر تصفير ${failed} منتج، حاول مجدداً` : 'تم تصفير كل التقييمات');
+        }
+
+        async function submitRating(id, n) {
+            if (rateDone[id]) return;   // تقييم واحد لكل منتج
+            rateDone[id] = n;
+            writeLocal(RATE_DONE_KEY, rateDone);
+
+            const p = products.find((x) => x.id === id);
+            if (p) {   // يظهر فوراً تحت المنتج
+                p.ratingSum = (Number(p.ratingSum) || 0) + n;
+                p.ratingCount = (Number(p.ratingCount) || 0) + 1;
+            }
+            showToast('شكراً لتقييمك ⭐');
+            renderProducts();
+
+            // حفظ التقييم على المنتج في Firestore ليراه كل الزبائن
+            try {
+                if (isOfflineMode || !db) { persist('products', products); return; }
+                const ref = fb.doc(db, 'products', id);
+                await fb.runTransaction(db, async (tx) => {
+                    const snap = await tx.get(ref);
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    tx.update(ref, { ratingSum: (Number(d.ratingSum) || 0) + n, ratingCount: (Number(d.ratingCount) || 0) + 1 });
+                });
+            } catch (err) {
+                console.error('Rating save failed for', id, err);
+            }
+        }
+        document.addEventListener('click', (ev) => {
+            const btn = ev.target.closest && ev.target.closest('.rate-stars button[data-n]');
+            if (!btn) return;
+            const wrap = btn.closest('.rate-stars');
+            if (!wrap) return;
+            const rid = wrap.dataset.rateId;
+            submitRating(rid, Number(btn.dataset.n));
+            renderDetailRating(products.find((x) => x.id === rid));
+        });
 
         /* ================= السلة ================= */
         function updateBadge(bump) {
