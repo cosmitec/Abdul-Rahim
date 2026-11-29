@@ -1357,21 +1357,21 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         #products-grid .pc-rate i { font-size: 10px; color: #d6d3d1; }
         #products-grid .pc-rate i.on { color: #f59e0b; }
 
-        /* ===== قسم تقييم المشتريات داخل السلة ===== */
+        /* ===== نجوم التقييم: النجمة الأولى من اليمين إلى اليسار ===== */
+        #products-grid .pc-rate { direction: rtl; }
+        .pc-rate-inline { direction: rtl; display: inline-flex; gap: 2px; }
         .pc-rate-inline i { font-size: 11px; color: #d6d3d1; }
         .pc-rate-inline i.on { color: #f59e0b; }
-        .rate-box { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 1rem; padding: .9rem; }
-        .rate-box h4 { font-weight: 800; font-size: .85rem; color: #1e3a8a; display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
-        .rate-row { display: flex; align-items: center; gap: .75rem; padding: .55rem 0; border-top: 1px solid #dbeafe; }
-        .rate-row:first-of-type { border-top: 0; }
-        .rate-row img { width: 48px; height: 48px; border-radius: .75rem; object-fit: contain; background: #fff; flex: 0 0 48px; }
-        .rate-row .rate-name { font-weight: 700; font-size: .8rem; color: #292524; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-        .rate-stars { display: flex; gap: .3rem; margin-top: .25rem; direction: ltr; justify-content: flex-end; }
-        .rate-stars button { font-size: 1.5rem; line-height: 1; color: #cbd5e1; background: none; border: 0; padding: .1rem; cursor: pointer; transition: transform .12s ease, color .12s ease; }
-        .rate-stars:hover button { color: #f59e0b; }
-        .rate-stars button:hover ~ button { color: #cbd5e1; }
-        .rate-stars button:active { transform: scale(.9); }
-        #details-rate-stars button { font-size: 2.2rem; }
+        .rate-stars { display: flex; direction: rtl; gap: .35rem; justify-content: center; margin-top: .35rem; }
+        .rate-stars button { font-size: 2.2rem; line-height: 1; color: #cbd5e1; background: none; border: 0; padding: .15rem; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .15s ease, color .15s ease; }
+        .rate-stars button.on { color: #f59e0b; }
+        .rate-stars button:active { transform: scale(.85); }
+        .rate-stars button.pop { animation: rate-pop .35s ease; }
+        @keyframes rate-pop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+        @media (hover: hover) {
+            .rate-stars:hover button { color: #f59e0b; transform: scale(1.06); }
+            .rate-stars button:hover ~ button { color: #cbd5e1; transform: none; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#f8faff]">
@@ -2728,21 +2728,19 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         });
  
         /* ================= تفاصيل المنتج ================= */
-        // تقييم المنتج داخل نافذة التفاصيل (تحت الصورة الكبيرة)
+        // تقييم المنتج داخل نافذة التفاصيل (تحت الصورة الكبيرة) — قابل للتعديل
+        function detailAvgHtml(p) {
+            const avg = productRating(p);
+            const cnt = Number(p.ratingCount) || 0;
+            return avg ? `<div class="flex items-center justify-center gap-1 text-[11px] text-stone-500"><span class="pc-rate-inline">${starsHtml(avg)}</span><span>(${cnt})</span></div>` : '';
+        }
         function renderDetailRating(p) {
             const box = $('product-details-rate');
             if (!box || !p) return;
-            const mine = rateDone[p.id];
-            const avg = productRating(p);
-            const cnt = Number(p.ratingCount) || 0;
-            const avgLine = avg ? `<div class="flex items-center justify-center gap-1 text-[11px] text-stone-500 mb-2"><span class="pc-rate-inline">${starsHtml(avg)}</span><span>(${cnt})</span></div>` : '';
-            if (mine) {
-                box.innerHTML = `${avgLine}<div class="text-xs font-bold text-emerald-700">شكراً لتقييمك</div>
-                    <div class="rate-stars rate-done" style="justify-content:center">${[1, 2, 3].map((n) => `<span style="font-size:1.6rem;color:${n <= mine ? '#f59e0b' : '#cbd5e1'}"><i class="fa-solid fa-star"></i></span>`).join('')}</div>`;
-            } else {
-                box.innerHTML = `${avgLine}<div class="text-xs font-bold text-stone-700">قيّم هذا المنتج</div>
-                    <div id="details-rate-stars" class="rate-stars" data-rate-id="${esc(p.id)}" style="justify-content:center">${[1, 2, 3].map((n) => `<button type="button" data-n="${n}" aria-label="${n} من 3 نجوم"><i class="fa-solid fa-star"></i></button>`).join('')}</div>`;
-            }
+            const mine = Number(rateDone[p.id]) || 0;
+            box.innerHTML = `<div id="details-rate-avg" class="mb-2">${detailAvgHtml(p)}</div>
+                <div id="details-rate-label" class="text-xs font-bold text-stone-700">${mine ? `تقييمك: ${mine} من 3 — يمكنك تغييره بالضغط على نجمة أخرى` : 'قيّم هذا المنتج'}</div>
+                <div id="details-rate-stars" class="rate-stars" data-rate-id="${esc(p.id)}">${[1, 2, 3].map((n) => `<button type="button" data-n="${n}" class="${n <= mine ? 'on' : ''}" aria-label="${n} من 3 نجوم"><i class="fa-solid fa-star"></i></button>`).join('')}</div>`;
         }
 
         function openProductDetails(id) {
@@ -2870,16 +2868,21 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         }
 
         async function submitRating(id, n) {
-            if (rateDone[id]) return;   // تقييم واحد لكل منتج
+            const old = Number(rateDone[id]) || 0;   // تقييمه السابق (للتعديل)
+            if (old === n) return;
             rateDone[id] = n;
             writeLocal(RATE_DONE_KEY, rateDone);
 
             const p = products.find((x) => x.id === id);
             if (p) {   // يظهر فوراً تحت المنتج
-                p.ratingSum = (Number(p.ratingSum) || 0) + n;
-                p.ratingCount = (Number(p.ratingCount) || 0) + 1;
+                if (old && (Number(p.ratingCount) || 0) > 0) {
+                    p.ratingSum = Math.max(0, (Number(p.ratingSum) || 0) - old + n);
+                } else {
+                    p.ratingSum = (Number(p.ratingSum) || 0) + n;
+                    p.ratingCount = (Number(p.ratingCount) || 0) + 1;
+                }
             }
-            showToast('شكراً لتقييمك ⭐');
+            showToast(old ? 'تم تعديل تقييمك ⭐' : 'شكراً لتقييمك ⭐');
             renderProducts();
 
             // حفظ التقييم على المنتج في Firestore ليراه كل الزبائن
@@ -2890,7 +2893,10 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     const snap = await tx.get(ref);
                     if (!snap.exists()) return;
                     const d = snap.data();
-                    tx.update(ref, { ratingSum: (Number(d.ratingSum) || 0) + n, ratingCount: (Number(d.ratingCount) || 0) + 1 });
+                    const sum = Number(d.ratingSum) || 0;
+                    const cnt = Number(d.ratingCount) || 0;
+                    if (old && cnt > 0) tx.update(ref, { ratingSum: Math.max(0, sum - old + n) });
+                    else tx.update(ref, { ratingSum: sum + n, ratingCount: cnt + 1 });
                 });
             } catch (err) {
                 console.error('Rating save failed for', id, err);
@@ -2902,8 +2908,15 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             const wrap = btn.closest('.rate-stars');
             if (!wrap) return;
             const rid = wrap.dataset.rateId;
-            submitRating(rid, Number(btn.dataset.n));
-            renderDetailRating(products.find((x) => x.id === rid));
+            const n = Number(btn.dataset.n);
+            wrap.querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.n) <= n));
+            btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+            submitRating(rid, n);
+            const label = $('details-rate-label');
+            if (label) label.textContent = `تقييمك: ${n} من 3 — يمكنك تغييره بالضغط على نجمة أخرى`;
+            const pr = products.find((x) => x.id === rid);
+            const av = $('details-rate-avg');
+            if (pr && av) av.innerHTML = detailAvgHtml(pr);
         });
 
         /* ================= السلة ================= */
