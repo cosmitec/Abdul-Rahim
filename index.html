@@ -1372,7 +1372,15 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             .rate-stars:hover button { color: #f59e0b; transform: scale(1.06); }
             .rate-stars button:hover ~ button { color: #cbd5e1; transform: none; }
         }
-    </style>
+    
+        /* بدون حركة لمعان لأماكن المنتجات: لون ثابت هادئ فقط */
+        .sk, .prod-skel .sk, #products-grid .pc-img:has(img.img-fade:not(.loaded)), body #products-grid .pc-img:has(img.img-fade:not(.loaded)) {
+            animation: none !important;
+            background: #ffe9f2 !important;
+            background-image: none !important;
+        }
+        [data-more-skel] { display: none !important; }
+</style>
 </head>
 <body class="min-h-screen flex flex-col bg-[#f8faff]">
     <svg class="pk-defs" aria-hidden="true" focusable="false"><defs>
@@ -1647,9 +1655,6 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     <h2 id="section-title" class="text-xl font-black text-stone-900">جميع المنتجات المختارة</h2>
                     <p id="section-subtitle" class="text-xs text-stone-500 mt-0.5">تسوقي أحدث منتجات العناية والمكياج</p>
                 </div>
-                <div class="text-xs font-bold text-blue-800 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 min-w-[64px] text-center">
-                    <span id="products-count">…</span> منتج
-                </div>
             </div>
  
             <div id="products-grid"></div>
@@ -1908,7 +1913,14 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     </div>
  
                     <div class="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
-                        <div class="p-4 border-b border-stone-100 font-black text-stone-900">المنتجات المسجلة</div>
+                        <div class="p-4 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-black text-stone-900">المنتجات المسجلة</span>
+                            <div class="flex items-center gap-2 text-xs font-bold">
+                                <span class="bg-blue-50 text-blue-800 border border-blue-200 rounded-lg px-3 py-1.5">العدد الكلي: <span id="admin-total-count-2">…</span> منتج</span>
+                                <button type="button" onclick="refreshTotalCount()" title="تحديث العدد" class="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600"><i class="fa-solid fa-rotate"></i></button>
+                            </div>
+                            <div id="admin-total-status" class="w-full text-[11px] text-stone-400"></div>
+                        </div>
                         <div class="overflow-x-auto">
                             <table class="w-full text-right border-collapse">
                                 <thead class="bg-stone-50 text-stone-600 text-xs font-bold border-b border-stone-200">
@@ -1924,6 +1936,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                                 </tbody>
                             </table>
                         </div>
+                        <div class="p-3 text-center border-t border-stone-100"><button type="button" id="admin-more-btn" onclick="loadMoreAdmin()" class="bg-stone-900 text-white px-5 py-2 rounded-xl text-sm font-bold">تحميل المزيد من المنتجات</button></div>
                     </div>
                 </div>
  
@@ -2413,7 +2426,8 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         }
  
         function productCard(p, idx) {
-            const eager = idx !== undefined && idx < 8;   // أول 8 صور تتحمل فوراً
+            const eager = true;                            // كل الصور eager: لا وضع lazy
+            const hiPri = idx !== undefined && idx < 8;    // أولوية عالية لأول 8 فقط
             const price = Number(p.price) || 0;
             const dv = discountFor(p);
             let badge = '';
@@ -2446,7 +2460,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     <div class="pc-img">
                         ${badge}
                         ${stockBadge}
-                        <img src="${esc(cldUrl(mainImg, 600))}" data-orig="${esc(mainImg)}" alt="${esc(p.name)}" width="380" height="380" loading="${eager ? 'eager' : 'lazy'}"${eager ? ' fetchpriority="high"' : ''} decoding="async" class="main-img img-fade w-full h-full object-contain bg-white${soldOut ? ' opacity-60' : ''}" onload="this.classList.add('loaded')" onerror="imgErr(this,'prod')">
+                        <img src="${esc(cldUrl(mainImg, 600))}" data-orig="${esc(mainImg)}" alt="${esc(p.name)}" width="380" height="380" loading="${eager ? 'eager' : 'lazy'}"${hiPri ? ' fetchpriority="high"' : ''} decoding="async" class="main-img img-fade w-full h-full object-contain bg-white${soldOut ? ' opacity-60' : ''}" onload="this.classList.add('loaded')" onerror="imgErr(this,'prod')">
                         <div class="absolute top-2 right-2 bg-white/90 text-blue-700 text-[10px] font-bold px-2 py-1 rounded-md shadow-sm">${esc(p.category)}</div>
                     </div>
                     <div class="pc-info">
@@ -2464,12 +2478,10 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         function renderProducts() {
             const grid = $('products-grid');
             const noProducts = $('no-products-found');
-            const countBadge = $('products-count');
  
             if (loading) {
                 renderedHtml = [];
                 grid.innerHTML = Array.from({ length: 8 }, productSkeleton).join('');
-                countBadge.textContent = '…';
                 noProducts.classList.add('hidden');
                 return;
             }
@@ -2492,8 +2504,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             lastFiltered = Object.freeze(filtered);
 
             const home = isHomeMode();
-            countBadge.textContent = filtered.length;
-            noProducts.classList.toggle('hidden', filtered.length > 0);
+            noProducts.classList.toggle('hidden', filtered.length > 0 || (!allLoaded && !loadFailed && !!db));
             const limit = ('IntersectionObserver' in window ? visibleCount : filtered.length);
             const htmls = filtered.slice(0, limit).map((p, i) => productCard(p, i));
             const prev = renderedHtml;
@@ -2506,11 +2517,12 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 grid.innerHTML = htmls.join('');
             }
             renderedHtml = htmls;
-            animateNew(grid, true);
+            animateNew(grid, prev.length === 0);
             markLoadedImages(grid);
             watchSentinel();
             updateLoadMore();
             updateExploreBanner();
+            preloadProducts();
         }
 
         /* ===== تحميل تدريجي: 8 منتجات في كل دفعة، ويستمر أيضاً في الصفحة الرئيسية ===== */
@@ -2524,8 +2536,26 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         let renderedHtml = [];
         let moreBusy = false;
 
+        /* تحميل مسبق لصور 3 دفعات قادمة (24 منتج) قبل ما يوصلها الزبون */
+        const prefetchedImgs = new Set();
+        function prefetchImages(list) {
+            list.forEach((p) => {
+                try {
+                    const u = cldUrl(getImages(p)[0] || p.image || svgFallback, 600);
+                    if (!u || u.startsWith('data:') || prefetchedImgs.has(u)) return;
+                    prefetchedImgs.add(u);
+                    const im = new Image(); im.decoding = 'async'; im.src = u;
+                } catch (e) {}
+            });
+        }
+        function preloadProducts() {
+            const run = () => prefetchImages(lastFiltered.slice(visibleCount, visibleCount + PAGE_SIZE * 3));
+            if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 1500 }); else setTimeout(run, 300);
+        }
+
         // بطاقات هيكلية تظهر أثناء تحميل الدفعة التالية، ثم تُستبدل بالمنتجات بحركة ناعمة
         function showMoreSkeleton() {
+            return;   // لا هياكل تحميل أثناء التمرير
             const grid = $('products-grid');
             if (grid.querySelector('[data-more-skel]')) return;
             grid.insertAdjacentHTML('beforeend', Array.from({ length: 3 }, () =>
@@ -2629,10 +2659,11 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             const add = lastFiltered.slice(from, visibleCount).map((p) => productCard(p));
             if (add.length) grid.insertAdjacentHTML('beforeend', add.join(''));
             renderedHtml = renderedHtml.concat(add);
-            animateNew(grid, true);
+            animateNew(grid, false);
             markLoadedImages(grid);
             watchSentinel();
             updateLoadMore();
+            preloadProducts();
             moreBusy = false;
         }
 
@@ -3235,8 +3266,10 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 $('admin-dashboard-modal').classList.remove('hidden');
                 switchAdminTab('products');
                 syncScrollLock();
+                adminShown = ADMIN_PAGE;
                 renderAdminTables();
                 loadAllProducts();
+                refreshTotalCount();
                 showDbStatusIfProblem();
             } else {
                 showCustomAlert('خطأ', 'كلمة المرور غير صحيحة.', true);
@@ -3267,9 +3300,20 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         }
  
         // جداول الإدارة تنرسم فقط وقت تكون اللوحة مفتوحة (قبل كانت تنرسم مع كل ضغطة/بحث)
+        const ADMIN_PAGE = 5;          // عدد المنتجات المعروضة بالجدول كل مرة
+        let adminShown = ADMIN_PAGE;
+        async function loadMoreAdmin() {
+            adminShown += ADMIN_PAGE;
+            renderAdminTables();
+            if (!allLoaded) { try { await loadAllProducts(); } catch (_) {} renderAdminTables(); }
+        }
         function renderAdminTables() {
             if (!adminOpen) return;
-            $('admin-products-table').innerHTML = products.map((p) => {
+            renderTotalCount();
+            const allSorted = stabilize(products);
+            const moreBtn = $('admin-more-btn');
+            if (moreBtn) moreBtn.classList.toggle('hidden', adminShown >= allSorted.length && allLoaded);
+            $('admin-products-table').innerHTML = allSorted.slice(0, adminShown).map((p) => {
                 const st = getStock(p);
                 const stClass = st !== null && st <= 5 ? 'text-red-600 font-bold' : 'text-stone-400';
                 return `
@@ -4136,6 +4180,8 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
 
         let firebaseStarted = false;
         let firebasePromise = null;
+        let initRetries = 0;
+        let listenersStarted = false;
         let storage = null;
         let fbStorage = null;
 
@@ -4146,11 +4192,11 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             firebasePromise = (async () => {
                 try {
                     const B = 'https://www.gstatic.com/firebasejs/11.6.1/';
-                    const [appM, authM, fsM] = await Promise.all([
+                    const [appM, authM, fsM] = await withTimeout(Promise.all([
                         import(B + 'firebase-app.js'),
                         import(B + 'firebase-auth.js'),
                         import(B + 'firebase-firestore.js')
-                    ]);
+                    ]), 25000);
 
                     fb = fsM;
                     const app = (appM.getApps && appM.getApps().length)
@@ -4198,7 +4244,9 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     });
 
                     try {
-                        if (!auth.currentUser) await authM.signInAnonymously(auth);
+                        try { authM.onAuthStateChanged(auth, (u) => { if (u) { authOk = true; authError = null; } }); } catch (_) {}
+                        // مهلة للدخول المجهول: إذا علّق لا نوقف تحميل المنتجات
+                        if (!auth.currentUser) await withTimeout(authM.signInAnonymously(auth), 8000);
                         authOk = !!auth.currentUser;
                         if (!authOk) throw new Error('Firebase Auth لم يُرجع مستخدماً موثقاً');
                     } catch (authErr) {
@@ -4214,6 +4262,9 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     console.error('Firebase init failed:', err);
                     lastDbError = err;
                     goOffline();
+                    // إعادة محاولة تلقائية بدل البقاء بوضع الأوفلاين
+                    firebasePromise = null;
+                    if (++initRetries <= 4) setTimeout(() => { initFirebase(); }, 4000 * initRetries);
                 }
             })();
 
@@ -4284,8 +4335,57 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             return allPromise;
         }
 
+        /* ===== العدد الكلي للمنتجات — يظهر في لوحة التحكم فقط ===== */
+        let totalCount = (typeof cache.totalCount === 'number') ? cache.totalCount : null;
+        let totalLive = false, totalBusy = false, totalTimer = null, totalFailStreak = 0;
+        function renderTotalCount() {
+            let shown = null;
+            if (allLoaded) shown = products.filter((p) => p && !String(p.id).startsWith('__')).length;
+            else if (totalCount !== null) shown = totalCount;
+            const tc = $('admin-total-count-2'); if (tc) tc.textContent = shown === null ? '…' : shown.toLocaleString('en-US');
+            const st = $('admin-total-status');
+            if (st) st.textContent = (allLoaded || totalLive) ? 'العدد محدّث من السيرفر' : (totalCount !== null ? 'آخر عدد محفوظ — جارٍ التحديث…' : 'جارٍ جلب العدد من السيرفر…');
+        }
+        function scheduleTotalRefresh(ms = 1500) { clearTimeout(totalTimer); totalTimer = setTimeout(refreshTotalCount, ms); }
+        async function refreshTotalCount() {
+            if (totalBusy) return;
+            totalBusy = true;
+            try {
+                if (!db || !fb) { try { await initFirebase(); } catch (_) {} }
+                if (!db || !fb || isOfflineMode) throw new Error('offline');
+                let total = null;
+                for (let i = 0; i < 3 && total === null; i++) {
+                    if (typeof fb.getCountFromServer !== 'function') break;
+                    try {
+                        const s1 = await withTimeout(fb.getCountFromServer(fb.collection(db, 'products')), 12000);
+                        total = s1.data().count;
+                    } catch (e) {
+                        if (isPermanent(e)) break;
+                        await new Promise((r) => setTimeout(r, 800 * (i + 1)));
+                    }
+                }
+                if (total === null) {
+                    // آخر حل: جلب كل المنتجات وعدّها
+                    await loadAllProducts(true);
+                    if (!allLoaded) throw new Error('count unavailable');
+                    total = products.filter((p) => p && !String(p.id).startsWith('__')).length;
+                }
+                totalCount = total; totalLive = true; totalFailStreak = 0;
+                persist('totalCount', total);
+            } catch (e) {
+                totalLive = false;
+                console.warn('Total count refresh failed:', e);
+                if (totalFailStreak++ < 5) scheduleTotalRefresh(5000);
+            } finally {
+                totalBusy = false;
+                renderTotalCount();
+            }
+        }
+
         function initFirestoreListeners() {
-            if (!db || !fb) return;
+            if (!db || !fb || listenersStarted) return;
+            listenersStarted = true;
+            isOfflineMode = false;
 
             // الإعدادات (الشعار والخصم)
             fb.onSnapshot(fb.doc(db, 'store_settings', 'general'), (snap) => {
@@ -4344,8 +4444,12 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
 
         // تحديث المنتجات فوراً: عند الرجوع للصفحة من الخلفية أو من سجل المتصفح (bfcache في متصفحات التطبيقات)
         let hiddenAt = 0;
+        function recoverProducts() {
+            if (!db || !fb) { if (!firebasePromise) initFirebase(); return; }
+            if (!allLoaded && !allPromise) { loadFails = 0; loadAllProducts(); }
+        }
         function refreshLatestProducts() {
-            if (!db || !fb || loading) return;
+            if (!db || !fb || loading) { recoverProducts(); return; }
             allLoaded = false;
             loadAllProducts();
         }
@@ -4355,8 +4459,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         });
         window.addEventListener('pageshow', (e) => { if (e.persisted) refreshLatestProducts(); });
         window.addEventListener('online', () => {
-            if (!db || !fb || loading) return;
-            if (!allLoaded) { loadFails = 0; loadAllProducts(); }
+            recoverProducts();
         });
 
         // البانر: نوقف حركته لما ينزل الزبون عنه حتى يبقى التمرير سلس
@@ -4390,6 +4493,8 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
 
         // لا نُبقي Skeleton للأبد عند انقطاع الشبكة.
         setTimeout(finishLoadingFallback, 8000);
+        // حارس أخير: إذا لم تُجلب المنتجات بعد 12 ثانية نعيد المحاولة
+        setTimeout(() => { if (!allLoaded && !allPromise) recoverProducts(); }, 12000);
     </script>
 
     <script>
