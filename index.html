@@ -1655,6 +1655,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                     <h2 id="section-title" class="text-xl font-black text-stone-900">جميع المنتجات المختارة</h2>
                     <p id="section-subtitle" class="text-xs text-stone-500 mt-0.5">تسوقي أحدث منتجات العناية والمكياج</p>
                 </div>
+                <span id="products-count-badge" class="hidden shrink-0 bg-blue-50 text-blue-800 border border-blue-200 rounded-full px-3 py-1 text-xs font-black"></span>
             </div>
  
             <div id="products-grid"></div>
@@ -1676,6 +1677,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 </div>
                 <h3 class="text-base font-bold text-stone-800">لا توجد منتجات مطابقة لبحثك</h3>
                 <p class="text-stone-500 text-xs mt-1">جربي البحث بكلمات أخرى أو تصفح قسم آخر.</p>
+                <p id="search-suggest" class="hidden text-stone-600 text-sm mt-2"></p>
                 <button onclick="clearSearch()" class="mt-4 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold text-xs hover:bg-blue-700 transition-all duration-200 active:scale-95">إلغاء البحث وعرض الكل</button>
             </div>
         </section>
@@ -1918,6 +1920,11 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                             <div class="flex items-center gap-2 text-xs font-bold">
                                 <span class="bg-blue-50 text-blue-800 border border-blue-200 rounded-lg px-3 py-1.5">العدد الكلي: <span id="admin-total-count-2">…</span> منتج</span>
                                 <button type="button" onclick="refreshTotalCount()" title="تحديث العدد" class="w-8 h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600"><i class="fa-solid fa-rotate"></i></button>
+                            </div>
+                            <div class="w-full relative">
+                                <i class="fa-solid fa-magnifying-glass absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 text-sm"></i>
+                                <input type="text" id="admin-search-input" oninput="handleAdminSearch(this.value)" placeholder="ابحث بذكاء: اسم المنتج، التصنيف، السعر... (يتحمل الأخطاء الإملائية)" class="w-full pr-9 pl-9 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+                                <button type="button" id="admin-search-clear" onclick="clearAdminSearch()" class="hidden absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"><i class="fa-solid fa-xmark"></i></button>
                             </div>
                             <div id="admin-total-status" class="w-full text-[11px] text-stone-400"></div>
                         </div>
@@ -2287,10 +2294,138 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         let localWarned = false;
         const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
         const searchIndex = new Map();
- 
+
+        /* ===== البحث الذكي: تطبيع عربي/إنكليزي + تحمّل الأخطاء الإملائية + كيبورد خطأ + ترتيب حسب الصلة ===== */
+        const AR_KB = { q:'ض', w:'ص', e:'ث', r:'ق', t:'ف', y:'غ', u:'ع', i:'ه', o:'خ', p:'ح', '[':'ج', ']':'د', a:'ش', s:'س', d:'ي', f:'ب', g:'ل', h:'ا', j:'ت', k:'ن', l:'م', ';':'ك', "'":'ط', z:'ئ', x:'ء', c:'ؤ', v:'ر', b:'لا', n:'ى', m:'ة', ',':'و', '.':'ز', '/':'ظ' };
+        const LAT_KB = {}; Object.keys(AR_KB).forEach((k) => { LAT_KB[AR_KB[k]] = k; });
+        function sNorm(s) {
+            return norm(s)
+                .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+                .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+                .replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ء/g, '')
+                .replace(/ک/g, 'ك').replace(/ی/g, 'ي')
+                .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+        }
+        const stripAl = (w) => (w.length > 3 && w.startsWith('ال') ? w.slice(2) : w);
+        function swapKeyboard(q) {
+            const t = String(q || '').toLowerCase();
+            if (/[a-z]/.test(t) && !/[\u0600-\u06FF]/.test(t)) return [...t].map((c) => AR_KB[c] || c).join('');
+            if (/[\u0600-\u06FF]/.test(t) && !/[a-z]/.test(t)) return [...t].map((c) => LAT_KB[c] || c).join('');
+            return '';
+        }
+        // مسافة تحرير (مع تبديل حرفين متجاورين) بحد أقصى mx
+        function lev(a, b, mx) {
+            if (a === b) return 0;
+            if (Math.abs(a.length - b.length) > mx) return mx + 1;
+            const m = a.length, n = b.length;
+            let p2 = null, p1 = Array.from({ length: n + 1 }, (_, j) => j);
+            for (let i = 1; i <= m; i++) {
+                const cur = [i]; let rowMin = i;
+                for (let j = 1; j <= n; j++) {
+                    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+                    let v = Math.min(p1[j] + 1, cur[j - 1] + 1, p1[j - 1] + c);
+                    if (p2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, p2[j - 2] + 1);
+                    cur[j] = v; if (v < rowMin) rowMin = v;
+                }
+                if (rowMin > mx) return mx + 1;
+                p2 = p1; p1 = cur;
+            }
+            return p1[n];
+        }
+        function sIdx(p) {
+            const sig = [p.name, p.category, p.subcategory, p.description, p.price].join('\u0001');
+            let e = searchIndex.get(p.id);
+            if (e && e.sig === sig) return e;
+            const mk = (t) => sNorm(t).split(' ').filter(Boolean).map(stripAl);
+            e = { sig, name: mk(p.name), cat: mk(`${p.category || ''} ${p.subcategory || ''}`), desc: mk(p.description).slice(0, 120), price: [String(Number(p.price) || '')].filter(Boolean) };
+            e.nameJ = e.name.join(''); e.catJ = e.cat.join(''); e.descJ = e.desc.join('');
+            searchIndex.set(p.id, e);
+            return e;
+        }
+        function tokScore(t, words, joined) {
+            let best = 0;
+            for (const w of words) {
+                let sc = 0;
+                if (w === t) sc = 100;
+                else if (w.startsWith(t)) sc = 85 - Math.min(15, w.length - t.length);
+                else if (t.length >= 3 && w.includes(t)) sc = 55;
+                else if (t.length >= 4 && w.length >= 3 && t.startsWith(w)) sc = 50;
+                else if (t.length >= 4) {
+                    const mx = t.length >= 8 ? 2 : 1;
+                    let d = lev(t, w, mx);
+                    if (w.length > t.length) d = Math.min(d, lev(t, w.slice(0, t.length), mx));
+                    if (d <= mx) sc = 74 - d * 10;
+                } else if (t.length === 3 && w.length >= 3 && [...t].sort().join('') === [...w.slice(0, 3)].sort().join('')) {
+                    sc = 55;   // كلمة من 3 حروف بحرفين متبدلين (مثل عتر ← عطر)
+                }
+                if (sc > best) best = sc;
+                if (best === 100) break;
+            }
+            if (best < 50 && t.length >= 4 && joined.includes(t)) best = 50;   // كلمات ملصوقة/مفصولة
+            return best;
+        }
+        function tokVariants(t) {
+            const v = [t];
+            if (t.length > 4) { const st = t.replace(/(ات|ون|ين|ان|ها|ه|ي)$/, ''); if (st.length >= 3 && st !== t) v.push(st); }
+            return v;
+        }
+        function runSearch(list, q) {
+            const toks = sNorm(q).split(' ').filter(Boolean).map(stripAl).map(tokVariants);
+            if (!toks.length) return list.slice();
+            const need = toks.length;
+            const rows = [];
+            list.forEach((p, idx) => {
+                const e = sIdx(p);
+                let total = 0, matched = 0;
+                for (const vs of toks) {
+                    let b = 0;
+                    for (const t of vs) {
+                        const sN = tokScore(t, e.name, e.nameJ), sC = tokScore(t, e.cat, e.catJ), sD = tokScore(t, e.desc, e.descJ);
+                        const sP = e.price[0] === t ? 60 : 0;
+                        const w = Math.max(sN >= 50 ? sN * 3 : 0, sC >= 50 ? sC * 2 : 0, sD >= 55 ? sD : 0, sP);
+                        if (w > b) b = w;
+                    }
+                    if (b > 0) { matched++; total += b; }
+                }
+                if (matched) rows.push({ p, idx, total, matched });
+            });
+            let pick = rows.filter((r) => r.matched === need);
+            if (!pick.length && need > 1) pick = rows.filter((r) => r.matched >= Math.ceil(need / 2));
+            pick.sort((a, b) => b.matched - a.matched || b.total - a.total || a.idx - b.idx);
+            return pick.map((r) => r.p);
+        }
+        function smartFilter(list, query) {
+            const q = String(query || '').trim();
+            if (!q) return list;
+            let res = runSearch(list, q);
+            if (!res.length) { const alt = swapKeyboard(q); if (alt) res = runSearch(list, alt); }
+            return res;
+        }
+        // "هل تقصد؟" عند عدم وجود نتائج: أقرب كلمات موجودة بأسماء المنتجات والأقسام
+        function suggestQuery(q) {
+            const vocab = new Map();
+            products.forEach((p) => { const e = sIdx(p); e.name.concat(e.cat).forEach((w) => vocab.set(w, (vocab.get(w) || 0) + 1)); });
+            const attempt = (text) => {
+                const toks = sNorm(text).split(' ').filter(Boolean).map(stripAl);
+                let changed = false;
+                const out = toks.map((t) => {
+                    if (t.length < 3) return t;
+                    for (const w of vocab.keys()) if (w === t || w.startsWith(t)) return t;
+                    const mx = t.length >= 7 ? 2 : 1;
+                    let bw = null, bd = 9, bc = 0;
+                    vocab.forEach((c, w) => { const d = lev(t, w, mx); if (d <= mx && (d < bd || (d === bd && c > bc))) { bw = w; bd = d; bc = c; } });
+                    if (bw) { changed = true; return bw; }
+                    return t;
+                });
+                return changed ? out.join(' ') : '';
+            };
+            let sug = attempt(q);
+            if (!sug) { const alt = swapKeyboard(q); if (alt) sug = attempt(alt) || (runSearch(products, alt).length ? sNorm(alt) : ''); }
+            return sug;
+        }
+
         function rebuildIndex() {
-            searchIndex.clear();
-            products.forEach((p) => searchIndex.set(p.id, norm(`${p.name} ${p.description} ${p.category} ${p.subcategory || ''}`)));
+            searchIndex.clear();   // يُبنى لكل منتج عند الحاجة (sIdx)
         }
         rebuildIndex();
  
@@ -2447,6 +2582,8 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 stockBadge = `<div class="absolute bottom-2 right-2 bg-stone-800 text-white text-[10px] font-black px-2 py-1 rounded-md shadow z-10">نفدت الكمية</div>`;
             } else if (stock !== null && stock <= 5) {
                 stockBadge = `<div class="absolute bottom-2 right-2 bg-amber-500 text-white text-[10px] font-black px-2 py-1 rounded-md shadow z-10 flex items-center gap-1"><i class="fa-solid fa-fire text-[9px]"></i> باقي ${stock} ${stock === 1 ? 'قطعة' : 'قطع'} فقط</div>`;
+            } else if (stock !== null) {
+                stockBadge = `<div class="absolute bottom-2 right-2 bg-emerald-600 text-white text-[10px] font-black px-2 py-1 rounded-md shadow z-10 flex items-center gap-1"><i class="fa-solid fa-box text-[9px]"></i> متوفر: ${stock} قطعة</div>`;
             }
             const addBtn = soldOut
                 ? `<button type="button" disabled class="bg-stone-300 text-white px-3 py-1.5 rounded-lg text-xs font-bold cursor-not-allowed flex items-center gap-1.5"><i class="fa-solid fa-cart-plus text-[10px]"></i> نفدت</button>`
@@ -2483,6 +2620,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
                 renderedHtml = [];
                 grid.innerHTML = Array.from({ length: 8 }, productSkeleton).join('');
                 noProducts.classList.add('hidden');
+                updateCountBadge();
                 return;
             }
  
@@ -2495,13 +2633,15 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             }
             const q = norm(searchQuery.trim());
             if (q) {
-                filtered = filtered.filter((p) => (searchIndex.get(p.id) || '').includes(q));
+                filtered = smartFilter(filtered, searchQuery);   // مرتّبة حسب الصلة
             }
  
             // تغيير التصنيف/البحث يرجّع العرض لأول دفعة، أما تحديثات الخصم والكمية فتحافظ على ما هو ظاهر
             const filterKey = `${currentSelectedCategory}|${currentSubcategory}|${q}`;
             if (filterKey !== lastFilterKey) { lastFilterKey = filterKey; visibleCount = PAGE_SIZE; shownIds = new Set(); }
             lastFiltered = Object.freeze(filtered);
+            updateCountBadge();
+            updateSuggestion(q, filtered.length);
 
             const home = isHomeMode();
             noProducts.classList.toggle('hidden', filtered.length > 0 || (!allLoaded && !loadFailed && !!db));
@@ -2523,6 +2663,47 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             updateLoadMore();
             updateExploreBanner();
             preloadProducts();
+        }
+
+        /* ===== عدد المنتجات للزبون ===== */
+        const isRealProduct = (p) => p && !String(p.id).startsWith('__');
+        function updateCountBadge() {
+            const el = $('products-count-badge'); if (!el) return;
+            let label = '';
+            try {
+                const searching = !!searchQuery.trim();
+                const nf = (n) => n.toLocaleString('en-US');
+                if (searching) {
+                    if (allLoaded) label = `${nf(lastFiltered.filter(isRealProduct).length)} نتيجة`;
+                } else if (currentSelectedCategory !== 'الكل') {
+                    if (allLoaded) label = `${nf(lastFiltered.filter(isRealProduct).length)} منتج في هذا القسم`;
+                } else {
+                    const n = allLoaded ? products.filter(isRealProduct).length : (typeof totalCount === 'number' ? totalCount : null);
+                    if (n !== null && n !== undefined) label = `عدد المنتجات: ${nf(n)}`;
+                }
+            } catch (_) {}
+            el.textContent = label;
+            el.classList.toggle('hidden', !label);
+        }
+        let lastSuggestion = '';
+        function updateSuggestion(q, count) {
+            const box = $('search-suggest'); if (!box) return;
+            lastSuggestion = '';
+            if (q && count === 0 && allLoaded) { try { lastSuggestion = suggestQuery(searchQuery); } catch (_) {} }
+            if (lastSuggestion) {
+                box.innerHTML = '';
+                box.append('هل تقصد: ');
+                const b = document.createElement('button');
+                b.type = 'button'; b.className = 'font-black text-blue-700 underline mx-1'; b.textContent = lastSuggestion;
+                b.onclick = applySuggestion;
+                box.append(b, '؟');
+                box.classList.remove('hidden');
+            } else { box.classList.add('hidden'); box.textContent = ''; }
+        }
+        function applySuggestion() {
+            if (!lastSuggestion) return;
+            const i = $('main-search-input'); if (i) i.value = lastSuggestion;
+            handleSearch(lastSuggestion);
         }
 
         /* ===== تحميل تدريجي: 8 منتجات في كل دفعة، ويستمر أيضاً في الصفحة الرئيسية ===== */
@@ -3302,6 +3483,19 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         // جداول الإدارة تنرسم فقط وقت تكون اللوحة مفتوحة (قبل كانت تنرسم مع كل ضغطة/بحث)
         const ADMIN_PAGE = 5;          // عدد المنتجات المعروضة بالجدول كل مرة
         let adminShown = ADMIN_PAGE;
+        let adminSearchQuery = '';
+        let adminSearchTimer;
+        function handleAdminSearch(val) {
+            adminSearchQuery = val;
+            const c = $('admin-search-clear'); if (c) c.classList.toggle('hidden', !val.length);
+            if (val.trim() && !allLoaded) { loadAllProducts().then(renderAdminTables).catch(() => {}); }
+            clearTimeout(adminSearchTimer);
+            adminSearchTimer = setTimeout(renderAdminTables, 120);
+        }
+        function clearAdminSearch() {
+            const i = $('admin-search-input'); if (i) i.value = '';
+            handleAdminSearch('');
+        }
         async function loadMoreAdmin() {
             adminShown += ADMIN_PAGE;
             renderAdminTables();
@@ -3310,10 +3504,15 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
         function renderAdminTables() {
             if (!adminOpen) return;
             renderTotalCount();
-            const allSorted = stabilize(products);
+            let allSorted = stabilize(products);
+            const aq = norm(adminSearchQuery.trim());
+            if (aq) allSorted = smartFilter(allSorted, adminSearchQuery);
             const moreBtn = $('admin-more-btn');
-            if (moreBtn) moreBtn.classList.toggle('hidden', adminShown >= allSorted.length && allLoaded);
-            $('admin-products-table').innerHTML = allSorted.slice(0, adminShown).map((p) => {
+            if (moreBtn) moreBtn.classList.toggle('hidden', !!aq || (adminShown >= allSorted.length && allLoaded));
+            const rowsToShow = aq ? allSorted : allSorted.slice(0, adminShown);
+            $('admin-products-table').innerHTML = (aq && !rowsToShow.length)
+                ? `<tr><td colspan="5" class="p-6 text-center text-stone-400 text-sm font-bold">لا توجد منتجات مطابقة للبحث</td></tr>`
+                : rowsToShow.map((p) => {
                 const st = getStock(p);
                 const stClass = st !== null && st <= 5 ? 'text-red-600 font-bold' : 'text-stone-400';
                 return `
@@ -4343,6 +4542,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             if (allLoaded) shown = products.filter((p) => p && !String(p.id).startsWith('__')).length;
             else if (totalCount !== null) shown = totalCount;
             const tc = $('admin-total-count-2'); if (tc) tc.textContent = shown === null ? '…' : shown.toLocaleString('en-US');
+            updateCountBadge();
             const st = $('admin-total-status');
             if (st) st.textContent = (allLoaded || totalLive) ? 'العدد محدّث من السيرفر' : (totalCount !== null ? 'آخر عدد محفوظ — جارٍ التحديث…' : 'جارٍ جلب العدد من السيرفر…');
         }
@@ -4386,6 +4586,7 @@ body [class~="hover:bg-stone-800"]:hover, body [class~="hover:bg-stone-700"]:hov
             if (!db || !fb || listenersStarted) return;
             listenersStarted = true;
             isOfflineMode = false;
+            setTimeout(() => { try { refreshTotalCount(); } catch (_) {} }, 0);   // عدد المنتجات يظهر للزبون بسرعة
 
             // الإعدادات (الشعار والخصم)
             fb.onSnapshot(fb.doc(db, 'store_settings', 'general'), (snap) => {
